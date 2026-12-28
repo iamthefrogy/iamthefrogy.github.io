@@ -264,8 +264,13 @@ body,body.tv{padding:22px 5% 48px}
 #fixed #storage:empty,#fixed #dialogWarning:empty{display:none}
 #fixed #dialogWarning{color:#ffb397}
 #fixed #fixtures{max-height:none}
+#fixed #resetAll{background:transparent;color:#ffaea5;border:1px solid #834a50}
+#fixed #confirmReset{background:#ae323c;color:white}
+#fixed #confirmReset:disabled{background:#36435a;color:#bdc7d8;opacity:.8}
+#fixed #fields #mathAnswer{width:110px}
+#fixed #challenge{margin:14px 0;font-size:18px;color:white}
 </style><main id="fixed">
-<div class="bar top"><div class="logo"><svg viewBox="0 0 40 50" fill="none" stroke="#c5fa59" stroke-width="3" stroke-linejoin="round"><path d="M2 3L12 34H28L38 3L29 8L20 3L11 8Z M11 8L17 34M29 8L23 34M8 22H32"/><path d="M12 39H28A8 8 0 0 1 12 39" fill="#c5fa59"/></svg><h1>Frogy <span style="color:#c5fa59">Shuffle</span> &amp; Giggle</h1></div><button id="tv">TV mode</button></div><div id="storage" role="alert"></div><div class="setup" id="setup">
+<div class="bar top"><div class="logo"><svg viewBox="0 0 40 50" fill="none" stroke="#c5fa59" stroke-width="3" stroke-linejoin="round"><path d="M2 3L12 34H28L38 3L29 8L20 3L11 8Z M11 8L17 34M29 8L23 34M8 22H32"/><path d="M12 39H28A8 8 0 0 1 12 39" fill="#c5fa59"/></svg><h1>Frogy <span style="color:#c5fa59">Shuffle</span> &amp; Giggle</h1></div><div class="bar"><button id="tv">TV mode</button><button id="resetAll">Reset</button></div></div><div id="storage" role="alert"></div><div class="setup" id="setup">
 <section class="card" id="players">
 <div class="bar"><h2><span class="num">1</span> Players <small id="num"></small></h2><button class="subtle" id="paste">Edit list</button></div>
 <p class="hint">Tap a name for Later. Use × to remove it.</p>
@@ -420,7 +425,7 @@ function persist(){
  return false
  }
 }
-window.addEventListener('storage',e=>{if(e.key===db&&e.newValue){try{load(JSON.parse(e.newValue));last=e.newValue;box.close();render()}catch{}}})
+window.addEventListener('storage',e=>{if(e.key===db&&e.newValue){try{load(JSON.parse(e.newValue));last=e.newValue;previous=null;box.close();if(!cfg.started&&!names.length)clearDrafts();render()}catch{}}})
 function select(parent,title,choices,index){
  const l=el(parent,'label',title),s=el(l,'select','')
  choices.forEach((v,i)=>s.add(new Option(v,i)));s.selectedIndex=index;return s
@@ -808,6 +813,53 @@ function share(title,text){
  show(title);const area=el(fields,'textarea','Frogy Shuffle & Giggle\n'+text);area.readOnly=true;
  btn(fields,'Copy text',async e=>{try{await navigator.clipboard.writeText(area.value);e.target.textContent='Copied'}catch{area.select();$('error').textContent='Copy the selected text manually.'}},'primary');
  if(navigator.share)btn(fields,'Share…',async()=>{try{await navigator.share({text:area.value})}catch{}})
+}
+
+function clearDrafts(){
+ previous=null
+ $('person').value='';$('alert').textContent='';$('estimate').textContent=''
+ for(const d of document.querySelectorAll('#setup details'))d.open=false
+ for(const id of ['games','next','rank','fields'])$(id).replaceChildren()
+}
+let lastSum=-1
+$('resetAll').onclick=()=>{
+ if(watch)return
+ show('Reset everything?')
+ el(fields,'p','This clears all players, games, scores, standings, lobby and saved history for this app in this browser. Settings return to their defaults. You cannot undo this.')
+ if(names.length||archive.length)btn(fields,'Download backup first',backup)
+ let a,b
+ do{a=10+Math.floor(Math.random()*40);b=2+Math.floor(Math.random()*18)}while(a+b===lastSum)
+ lastSum=a+b
+ const label=el(fields,'label','What is '+a+' + '+b+'?')
+ label.id='challenge'
+ const input=el(label,'input','')
+ input.id='mathAnswer';input.inputMode='numeric';input.autocomplete='off';input.maxLength=3
+ const correct=()=>input.value.trim()===String(a+b)
+ const confirmButton=btn(fields,'Confirm reset',()=>{
+  if(!correct()||!box.open||watch)return
+  const clean={names:[],results:[],plan:[],cfg:initial(),archive:[],live:{},clock:{}}
+  const raw=JSON.stringify(clean)
+  try{
+   validate(clean)
+   if((localStorage.getItem(db)||'')!==last){
+    $('error').textContent='Another tab changed this session. Reload before resetting.'
+    return
+   }
+   localStorage.setItem(db,raw)
+  }catch{
+   $('error').textContent='Could not save the reset. Your current session is still open.'
+   return
+  }
+  last=raw;blocked=false;other=false;load(clean);box.close();clearDrafts();render();scrollTo(0,0)
+ })
+ confirmButton.id='confirmReset'
+ confirmButton.disabled=true
+ input.oninput=()=>{
+  confirmButton.disabled=!correct()
+  $('error').textContent=input.value.length>=String(a+b).length&&!correct()?'Check your answer.':''
+ }
+ input.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
+ input.focus()
 }
 
 render()
